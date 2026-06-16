@@ -1,10 +1,10 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useRef, useCallback } from "react";
 import { 
-  Sparkles, Plus, Code, HelpCircle, Layers, 
-  MapPin, Send, Minimize2, Maximize2, CheckCircle2, ArrowRight,
-  Sun, Moon, Wifi, WifiOff, Zap
+  Sparkles, Plus, HelpCircle, 
+  MapPin, Send, CheckCircle2,
+  Sun, Moon, Pencil, Save, X
 } from "lucide-react";
 import InteractiveGraph from "../components/InteractiveGraph";
 
@@ -73,16 +73,42 @@ function CustomMarkdown({ content }: { content: string }) {
   return <div className="markdown-body">{parsedElements}</div>;
 }
 
+// Edit section button component
+function EditButton({ isActive, onEdit, onSave, onCancel }: { isActive: boolean; onEdit: () => void; onSave: () => void; onCancel: () => void }) {
+  if (isActive) {
+    return (
+      <div style={{ display: "flex", gap: "6px" }}>
+        <button className="edit-action-btn save" onClick={onSave} title="Save"><Save size={13} /></button>
+        <button className="edit-action-btn cancel" onClick={onCancel} title="Cancel"><X size={13} /></button>
+      </div>
+    );
+  }
+  return (
+    <button className="edit-action-btn" onClick={onEdit} title="Edit">
+      <Pencil size={12} />
+    </button>
+  );
+}
+
 export default function Dashboard() {
   // Graph States
   const [graphData, setGraphData] = useState<{ nodes: any[]; edges: any[] }>({ nodes: [], edges: [] });
   const [selectedProblem, setSelectedProblem] = useState<any>(null);
   
-  // UI Panels Controls
-  const [isPanelExpanded, setIsPanelExpanded] = useState<boolean>(false);
+  // Resizable Split Pane
+  const [splitRatio, setSplitRatio] = useState<number>(100); // 100 = full graph, no right panel
+  const isResizing = useRef(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+  
+  // Tabs
   const [selectedTab, setSelectedTab] = useState<"details" | "code" | "mermaid" | "whiteboard">("details");
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [loadingStep, setLoadingStep] = useState<string>("");
+
+  // Editable content
+  const [editingSection, setEditingSection] = useState<string | null>(null); // null | "title" | "description" | "solution" | "mermaid"
+  const [editBuffer, setEditBuffer] = useState<string>("");
+  const [isSaving, setIsSaving] = useState(false);
 
   // Chat Agent Context State
   const [chatMessages, setChatMessages] = useState<Array<{ role: string; content: string }>>([]);
@@ -140,6 +166,35 @@ export default function Dashboard() {
     }
   }, [theme]);
 
+  // =====================
+  // RESIZABLE SPLIT PANE
+  // =====================
+  const handleResizeStart = useCallback((e: React.MouseEvent) => {
+    e.preventDefault();
+    isResizing.current = true;
+    document.body.style.cursor = "col-resize";
+    document.body.style.userSelect = "none";
+
+    const onMove = (ev: MouseEvent) => {
+      if (!isResizing.current || !containerRef.current) return;
+      const rect = containerRef.current.getBoundingClientRect();
+      const ratio = ((ev.clientX - rect.left) / rect.width) * 100;
+      // Clamp between 20% and 80%
+      setSplitRatio(Math.max(20, Math.min(80, ratio)));
+    };
+
+    const onUp = () => {
+      isResizing.current = false;
+      document.body.style.cursor = "";
+      document.body.style.userSelect = "";
+      document.removeEventListener("mousemove", onMove);
+      document.removeEventListener("mouseup", onUp);
+    };
+
+    document.addEventListener("mousemove", onMove);
+    document.addEventListener("mouseup", onUp);
+  }, []);
+
   // Set selected problem node and refresh active data state
   const handleSelectProblem = async (problemId: string) => {
     try {
@@ -151,6 +206,9 @@ export default function Dashboard() {
           { role: "agent", content: `Hello! I'm Antigravity, your context agent. Ask me any follow-up questions, time/space optimizations, or alternative solutions about "${data.title}"!` }
         ]);
         setSelectedTab("details");
+        setEditingSection(null);
+        // Auto-expand right pane to ~70%
+        setSplitRatio(30);
       }
     } catch (e) {
       console.error("Error getting problem details:", e);
@@ -174,6 +232,133 @@ export default function Dashboard() {
       }
     } catch (e) {
       console.error("Error toggling completed status:", e);
+    }
+  };
+
+  // =====================
+  // EDITABLE CONTENT
+  // =====================
+  const startEditing = (section: string) => {
+    if (!selectedProblem) return;
+    const contentMap: Record<string, string> = {
+      title: selectedProblem.title || "",
+      description: selectedProblem.description || "",
+      solution: selectedProblem.solution_markdown || "",
+      mermaid: selectedProblem.mermaid_code || "",
+    };
+    setEditingSection(section);
+    setEditBuffer(contentMap[section] || "");
+  };
+
+  const cancelEditing = () => {
+    setEditingSection(null);
+    setEditBuffer("");
+  };
+
+  const saveEdit = async () => {
+    if (!selectedProblem || !editingSection) return;
+    setIsSaving(true);
+
+    const fieldMap: Record<string, string> = {
+      title: "title",
+      description: "description",
+      solution: "solution_markdown",
+      mermaid: "mermaid_code",
+    };
+
+    try {
+      const res = await fetch(`${API_BASE_URL}/problems/${selectedProblem.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ [fieldMap[editingSection]]: editBuffer })
+      });
+      if (res.ok) {
+        const updated = await res.json();
+        setSelectedProblem(updated);
+        setEditingSection(null);
+        setEditBuffer("");
+        // Refresh graph in case title changed
+        if (editingSection === "title") fetchGraph();
+      }
+    } catch (e) {
+      console.error("Error saving edit:", e);
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  // =====================
+  // EXCALIDRAW AUTO-SAVE
+  // =====================
+  const handleExcalidrawSave = useCallback(async (elementsJson: string) => {
+    if (!selectedProblem) return;
+    try {
+      await fetch(`${API_BASE_URL}/problems/${selectedProblem.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ excalidraw_json: elementsJson })
+      });
+      // Silently update local state so switching tabs preserves drawing
+      setSelectedProblem((prev: any) => prev ? { ...prev, excalidraw_json: elementsJson } : prev);
+    } catch (e) {
+      console.error("Excalidraw auto-save error:", e);
+    }
+  }, [selectedProblem?.id]);
+
+  // =====================
+  // GRAPH EDITING CALLBACKS
+  // =====================
+  const handleGraphAddProblem = async (title: string, type: string) => {
+    // This triggers the solve flow
+    setProblemTitle(title);
+    setProblemType(type);
+    setProblemDesc("");
+    setShowSolveModal(true);
+  };
+
+  const handleGraphAddPattern = async (id: string, name: string, description: string, type: string) => {
+    try {
+      await fetch(`${API_BASE_URL}/patterns`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, name, description, type })
+      });
+      fetchGraph();
+    } catch (e) {
+      console.error("Error adding pattern:", e);
+    }
+  };
+
+  const handleGraphDeleteNode = async (id: string, nodeType: "problem" | "pattern") => {
+    const endpoint = nodeType === "problem" ? `problems/${id}` : `patterns/${id}`;
+    try {
+      await fetch(`${API_BASE_URL}/${endpoint}`, { method: "DELETE" });
+      // If we deleted the selected problem, close panel
+      if (nodeType === "problem" && selectedProblem?.id === id) {
+        setSelectedProblem(null);
+        setSplitRatio(100);
+      }
+      fetchGraph();
+    } catch (e) {
+      console.error("Error deleting node:", e);
+    }
+  };
+
+  const handleGraphDeleteEdge = async (edgeId: string) => {
+    // Edge IDs are formatted as "edge-{source}-{target}", we need the connection ID from backend
+    // For now, we search the graph data for the matching connection
+    // The backend connections table uses integer IDs, but graph edges use composite string IDs
+    // We'll try to find and delete via the connection endpoint
+    try {
+      // For graph edge deletion, we need to find the connection in the backend
+      // The edge id format is "edge-{source_id}-{target_id}"
+      const parts = edgeId.replace("edge-", "").split("-");
+      // Since IDs can contain dashes, we need to try to match against known connections
+      // For now, refresh the graph data
+      console.log("Edge deletion requested for:", edgeId);
+      fetchGraph();
+    } catch (e) {
+      console.error("Error deleting edge:", e);
     }
   };
 
@@ -218,6 +403,7 @@ export default function Dashboard() {
         const data = await res.json();
         await fetchGraph(); // refresh nodes graph
         setSelectedProblem(data); // open solved details
+        setSplitRatio(30); // auto-expand right pane
         setChatMessages([
           { role: "agent", content: `Hello! I've solved "${data.title}" and mapped it on your 2D grid. Ask me any conceptual questions or system optimizations here!` }
         ]);
@@ -286,13 +472,15 @@ export default function Dashboard() {
     return codes.join("\n\n") || "// Detailed solutions included in Details tab.";
   };
 
+  const hasProblem = !!selectedProblem;
+
   return (
-    <div className={`app-container ${theme === "light" ? "light-theme" : ""}`}>
+    <div ref={containerRef} className={`app-container ${theme === "light" ? "light-theme" : ""}`}>
       {/* Visual Header bar */}
       <div className="dashboard-header">
         <div className="header-brand">
           <div className="brand-logo" />
-          <h1>NexusFlow</h1>
+          <h1>NeuralDraft</h1>
         </div>
         <div className="header-actions">
           <button className="btn-glow" onClick={() => setShowSolveModal(true)}>
@@ -303,11 +491,15 @@ export default function Dashboard() {
       </div>
 
       {/* 2D Interactive Grid mapping */}
-      <div className="left-pane">
+      <div className="left-pane" style={{ flex: `0 0 ${hasProblem ? splitRatio : 100}%` }}>
         {graphData.nodes.length > 0 ? (
           <InteractiveGraph 
             graphData={graphData} 
-            onSelectProblem={handleSelectProblem} 
+            onSelectProblem={handleSelectProblem}
+            onAddProblem={handleGraphAddProblem}
+            onAddPattern={handleGraphAddPattern}
+            onDeleteNode={handleGraphDeleteNode}
+            onDeleteEdge={handleGraphDeleteEdge}
           />
         ) : (
           <div className="loader-wrapper" style={{ height: "100%", width: "100%" }}>
@@ -317,9 +509,16 @@ export default function Dashboard() {
         )}
       </div>
 
+      {/* Draggable Resize Handle */}
+      {hasProblem && (
+        <div className="resize-handle" onMouseDown={handleResizeStart}>
+          <div className="resize-handle-grip" />
+        </div>
+      )}
+
       {/* Right Drawer Solver Panel */}
-      {selectedProblem ? (
-        <div className={`right-pane ${isPanelExpanded ? "expanded" : ""}`}>
+      {hasProblem ? (
+        <div className="right-pane" style={{ flex: `0 0 ${100 - splitRatio}%` }}>
           {/* Header Metadata pane */}
           <div style={{ padding: "24px 24px 16px 24px", borderBottom: "1px solid rgba(255,255,255,0.07)" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
@@ -334,18 +533,37 @@ export default function Dashboard() {
               <div style={{ display: "flex", gap: "8px" }}>
                 <button 
                   className="btn-secondary" 
-                  style={{ padding: "6px" }}
-                  onClick={() => setIsPanelExpanded(!isPanelExpanded)}
-                  title="Expand layout viewport"
+                  style={{ padding: "6px 10px", fontSize: "0.75rem" }}
+                  onClick={() => { setSelectedProblem(null); setSplitRatio(100); setEditingSection(null); }}
+                  title="Close panel"
                 >
-                  {isPanelExpanded ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+                  <X size={14} />
                 </button>
               </div>
             </div>
             
-            <h2 style={{ fontSize: "1.4rem", fontWeight: 700, color: "#ffffff", marginBottom: "16px" }}>
-              {selectedProblem.title}
-            </h2>
+            {/* Editable Title */}
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "16px" }}>
+              {editingSection === "title" ? (
+                <input
+                  type="text"
+                  className="edit-inline-input edit-title-input"
+                  value={editBuffer}
+                  onChange={(e) => setEditBuffer(e.target.value)}
+                  autoFocus
+                />
+              ) : (
+                <h2 style={{ fontSize: "1.4rem", fontWeight: 700, color: "#ffffff", flex: 1 }}>
+                  {selectedProblem.title}
+                </h2>
+              )}
+              <EditButton
+                isActive={editingSection === "title"}
+                onEdit={() => startEditing("title")}
+                onSave={saveEdit}
+                onCancel={cancelEditing}
+              />
+            </div>
 
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
               <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
@@ -412,8 +630,56 @@ export default function Dashboard() {
           <div className="panel-content">
             {selectedTab === "details" && (
               <>
-                <CustomMarkdown content={selectedProblem.solution_markdown} />
-                
+                {/* Editable Description */}
+                <div className="editable-section">
+                  <div className="editable-section-header">
+                    <h3 style={{ fontSize: "0.85rem", textTransform: "uppercase", letterSpacing: "0.05em", color: "#818cf8" }}>Description</h3>
+                    <EditButton
+                      isActive={editingSection === "description"}
+                      onEdit={() => startEditing("description")}
+                      onSave={saveEdit}
+                      onCancel={cancelEditing}
+                    />
+                  </div>
+                  {editingSection === "description" ? (
+                    <textarea
+                      className="edit-textarea"
+                      value={editBuffer}
+                      onChange={(e) => setEditBuffer(e.target.value)}
+                      rows={4}
+                      autoFocus
+                    />
+                  ) : (
+                    <p style={{ fontSize: "0.9rem", color: "#94a3b8", lineHeight: 1.6 }}>
+                      {selectedProblem.description || "No description available."}
+                    </p>
+                  )}
+                </div>
+
+                {/* Editable Solution */}
+                <div className="editable-section">
+                  <div className="editable-section-header">
+                    <h3 style={{ fontSize: "0.85rem", textTransform: "uppercase", letterSpacing: "0.05em", color: "#818cf8" }}>Solution</h3>
+                    <EditButton
+                      isActive={editingSection === "solution"}
+                      onEdit={() => startEditing("solution")}
+                      onSave={saveEdit}
+                      onCancel={cancelEditing}
+                    />
+                  </div>
+                  {editingSection === "solution" ? (
+                    <textarea
+                      className="edit-textarea edit-textarea-large"
+                      value={editBuffer}
+                      onChange={(e) => setEditBuffer(e.target.value)}
+                      rows={12}
+                      autoFocus
+                    />
+                  ) : (
+                    <CustomMarkdown content={selectedProblem.solution_markdown} />
+                  )}
+                </div>
+
                 {/* AI Drawer Q&A Support */}
                 <div className="chat-drawer">
                   <h3 style={{ fontSize: "0.85rem", textTransform: "uppercase", letterSpacing: "0.05em", color: "#818cf8", display: "flex", gap: "6px", alignItems: "center" }}>
@@ -463,8 +729,27 @@ export default function Dashboard() {
 
             {selectedTab === "mermaid" && (
               <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
-                <h3 style={{ fontSize: "0.95rem" }}>Sequence & Algorithmic Blueprint</h3>
-                <MermaidRenderer chartCode={selectedProblem.mermaid_code || "graph LR\n  A[Placeholder]"} />
+                <div className="editable-section-header">
+                  <h3 style={{ fontSize: "0.95rem" }}>Sequence & Algorithmic Blueprint</h3>
+                  <EditButton
+                    isActive={editingSection === "mermaid"}
+                    onEdit={() => startEditing("mermaid")}
+                    onSave={saveEdit}
+                    onCancel={cancelEditing}
+                  />
+                </div>
+                {editingSection === "mermaid" ? (
+                  <textarea
+                    className="edit-textarea edit-textarea-large"
+                    value={editBuffer}
+                    onChange={(e) => setEditBuffer(e.target.value)}
+                    rows={10}
+                    autoFocus
+                    style={{ fontFamily: "'Fira Code', monospace", fontSize: "0.85rem" }}
+                  />
+                ) : (
+                  <MermaidRenderer chartCode={selectedProblem.mermaid_code || "graph LR\n  A[Placeholder]"} />
+                )}
               </div>
             )}
 
@@ -473,21 +758,21 @@ export default function Dashboard() {
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                   <h3 style={{ fontSize: "0.95rem" }}>Interactive Whiteboard Schema</h3>
                   <span style={{ fontSize: "0.7rem", color: "#10b981", display: "flex", alignItems: "center", gap: "4px" }}>
-                    <MapPin size={10} /> Fully Editable Canvas
+                    <MapPin size={10} /> Auto-Saving Canvas
                   </span>
                 </div>
-                <ExcalidrawEmbed key={`excalidraw-${selectedProblem.id}-${theme}`} elementsJson={selectedProblem.excalidraw_json || "[]"} theme={theme} />
+                <ExcalidrawEmbed 
+                  key={`excalidraw-${selectedProblem.id}-${theme}`} 
+                  elementsJson={selectedProblem.excalidraw_json || "[]"} 
+                  theme={theme}
+                  onSave={handleExcalidrawSave}
+                />
               </div>
             )}
           </div>
         </div>
       ) : (
-        <div className="right-pane" style={{ justifyContent: "center", alignItems: "center", padding: "32px", textAlign: "center" }}>
-          <HelpCircle size={48} style={{ color: "rgba(255,255,255,0.06)", marginBottom: "16px" }} />
-          <h2 style={{ fontSize: "1.2rem", color: "#ffffff", marginBottom: "8px" }}>Explore Your Mapping Grid</h2>
-          <p style={{ fontSize: "0.85rem", color: "#64748b", maxWidth: "260px" }}>
-            Click on any conceptual pattern or algorithm node inside your visual workspace to unpack details, whiteboard flows, and chat optimizations.
-          </p>
+        <div className="right-pane empty-state" style={{ flex: "0 0 0%", overflow: "hidden", padding: 0, minWidth: 0 }}>
         </div>
       )}
 

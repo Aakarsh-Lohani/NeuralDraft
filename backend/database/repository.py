@@ -45,6 +45,22 @@ class BaseRepository(ABC):
         pass
 
     @abstractmethod
+    def delete_problem(self, problem_id: str) -> bool:
+        pass
+
+    @abstractmethod
+    def delete_pattern(self, pattern_id: str) -> bool:
+        pass
+
+    @abstractmethod
+    def delete_connection(self, connection_id: int) -> bool:
+        pass
+
+    @abstractmethod
+    def update_pattern(self, pattern_id: str, updates: Dict[str, Any]) -> Optional[Any]:
+        pass
+
+    @abstractmethod
     def mark_visited(self, node_id: str, node_type: str, visited: bool) -> bool:
         pass
 
@@ -168,6 +184,52 @@ class SQLAlchemyRepository(BaseRepository):
                 self.db.commit()
                 return True
         return False
+
+    def delete_problem(self, problem_id: str) -> bool:
+        db_problem = self.get_problem(problem_id)
+        if not db_problem:
+            return False
+        # Remove from junction table by clearing relationship
+        db_problem.patterns = []
+        # Delete associated connections
+        self.db.query(Connection).filter(
+            (Connection.source_id == problem_id) | (Connection.target_id == problem_id)
+        ).delete(synchronize_session="fetch")
+        self.db.delete(db_problem)
+        self.db.commit()
+        return True
+
+    def delete_pattern(self, pattern_id: str) -> bool:
+        db_pattern = self.get_pattern(pattern_id)
+        if not db_pattern:
+            return False
+        # Remove from junction table by clearing relationship
+        db_pattern.problems = []
+        # Delete associated connections
+        self.db.query(Connection).filter(
+            (Connection.source_id == pattern_id) | (Connection.target_id == pattern_id)
+        ).delete(synchronize_session="fetch")
+        self.db.delete(db_pattern)
+        self.db.commit()
+        return True
+
+    def delete_connection(self, connection_id: int) -> bool:
+        db_conn = self.db.query(Connection).filter(Connection.id == connection_id).first()
+        if not db_conn:
+            return False
+        self.db.delete(db_conn)
+        self.db.commit()
+        return True
+
+    def update_pattern(self, pattern_id: str, updates: Dict[str, Any]) -> Optional[Pattern]:
+        db_pattern = self.get_pattern(pattern_id)
+        if not db_pattern:
+            return None
+        for key, value in updates.items():
+            setattr(db_pattern, key, value)
+        self.db.commit()
+        self.db.refresh(db_pattern)
+        return db_pattern
 
 
 def get_repository(db: Session = None) -> BaseRepository:

@@ -69,3 +69,22 @@ class ChatRequest(BaseModel):
     problem_id: str
     message: str
     history: List[Dict[str, str]] = []
+
+class ProblemUpdateRequest(BaseModel):
+    title: Optional[str] = None
+    description: Optional[str] = None
+    difficulty: Optional[str] = None
+    solution_markdown: Optional[str] = None
+    mermaid_code: Optional[str] = None
+    excalidraw_json: Optional[str] = None
+
+class CreatePatternRequest(BaseModel):
+    id: str
+    name: str
+    description: Optional[str] = None
+    type: str  # 'dsa' or 'system_design'
+
+class CreateConnectionRequest(BaseModel):
+    source_id: str
+    target_id: str
+    type: str  # 'pattern-to-problem', 'problem-to-problem', etc.

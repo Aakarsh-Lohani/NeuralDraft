@@ -97,28 +97,304 @@ h1, h2, h3, h4, .font-heading {
 }
 
 .left-pane {
-  flex: 1;
   position: relative;
   height: 100%;
-  border-right: 1px solid $border-subtle;
+}
+
+// ========================
+// RESIZE HANDLE
+// ========================
+.resize-handle {
+  width: 6px;
+  height: 100%;
+  cursor: col-resize;
+  background: transparent;
+  position: relative;
+  z-index: 15;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+
+  &:hover, &:active {
+    .resize-handle-grip {
+      background: $accent-indigo;
+      box-shadow: 0 0 8px $accent-indigo-glow;
+      height: 48px;
+    }
+  }
+
+  .resize-handle-grip {
+    width: 3px;
+    height: 32px;
+    background: rgba(255, 255, 255, 0.12);
+    border-radius: 99px;
+    transition: all 0.2s ease;
+  }
+}
+
+// ========================
+// GRAPH TOOLBAR
+// ========================
+.graph-toolbar {
+  position: absolute;
+  top: 80px;
+  left: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  z-index: 10;
+
+  .graph-toolbar-btn {
+    background: rgba(13, 11, 26, 0.85);
+    backdrop-filter: blur(8px);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    color: #94a3b8;
+    padding: 8px 14px;
+    border-radius: 8px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.75rem;
+    font-family: 'Inter', sans-serif;
+    font-weight: 500;
+    transition: all 0.2s ease;
+
+    &:hover {
+      background: rgba(99, 102, 241, 0.15);
+      border-color: rgba(99, 102, 241, 0.4);
+      color: #c7d2fe;
+    }
+  }
+}
+
+// ========================
+// GRAPH MINI FORMS (Add Problem/Pattern)
+// ========================
+.graph-mini-form {
+  position: absolute;
+  top: 80px;
+  left: 140px;
+  width: 260px;
+  background: rgba(13, 11, 26, 0.95);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(99, 102, 241, 0.25);
+  border-radius: 12px;
+  padding: 14px;
+  z-index: 20;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+
+  .graph-mini-form-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 10px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: #c7d2fe;
+
+    button {
+      background: none;
+      border: none;
+      color: #64748b;
+      cursor: pointer;
+      padding: 2px;
+      &:hover { color: #f8fafc; }
+    }
+  }
+
+  form {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+
+    input, select {
+      background: $bg-input;
+      border: 1px solid $border-subtle;
+      color: $text-primary;
+      padding: 8px 10px;
+      border-radius: 6px;
+      font-family: inherit;
+      font-size: 0.8rem;
+
+      &:focus {
+        outline: none;
+        border-color: $accent-indigo;
+      }
+    }
+
+    .graph-mini-form-submit {
+      background: rgba(99, 102, 241, 0.15);
+      border: 1px solid rgba(99, 102, 241, 0.4);
+      color: #c7d2fe;
+      padding: 8px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-family: inherit;
+      font-size: 0.8rem;
+      font-weight: 500;
+      transition: all 0.2s ease;
+
+      &:hover {
+        background: $accent-indigo;
+        color: #ffffff;
+      }
+    }
+  }
+}
+
+// ========================
+// GRAPH CONTEXT MENU
+// ========================
+.graph-context-menu {
+  position: fixed;
+  z-index: 100;
+  background: rgba(13, 11, 26, 0.95);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(244, 63, 94, 0.25);
+  border-radius: 8px;
+  padding: 4px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  min-width: 160px;
+
+  button {
+    width: 100%;
+    background: none;
+    border: none;
+    color: #f87171;
+    padding: 8px 12px;
+    border-radius: 6px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-family: 'Inter', sans-serif;
+    font-size: 0.8rem;
+    transition: all 0.15s ease;
+
+    &:hover {
+      background: rgba(244, 63, 94, 0.15);
+      color: #fca5a5;
+    }
+  }
+}
+
+// ========================
+// EDITABLE SECTIONS
+// ========================
+.editable-section {
+  margin-bottom: 8px;
+}
+
+.editable-section-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.edit-action-btn {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #64748b;
+  padding: 5px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  transition: all 0.2s ease;
+
+  &:hover {
+    background: rgba(99, 102, 241, 0.1);
+    color: #a5b4fc;
+    border-color: rgba(99, 102, 241, 0.3);
+  }
+
+  &.save {
+    border-color: rgba(16, 185, 129, 0.3);
+    color: #34d399;
+    &:hover {
+      background: rgba(16, 185, 129, 0.15);
+      color: #6ee7b7;
+    }
+  }
+
+  &.cancel {
+    border-color: rgba(244, 63, 94, 0.3);
+    color: #f87171;
+    &:hover {
+      background: rgba(244, 63, 94, 0.1);
+      color: #fca5a5;
+    }
+  }
+}
+
+.edit-textarea {
+  width: 100%;
+  background: $bg-input;
+  border: 1px solid rgba(99, 102, 241, 0.3);
+  color: $text-primary;
+  padding: 12px;
+  border-radius: 8px;
+  font-family: 'Inter', sans-serif;
+  font-size: 0.9rem;
+  line-height: 1.6;
+  resize: vertical;
+  min-height: 80px;
+
+  &:focus {
+    outline: none;
+    border-color: $accent-indigo;
+    box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.1);
+  }
+}
+
+.edit-textarea-large {
+  min-height: 200px;
+}
+
+.edit-inline-input {
+  width: 100%;
+  background: $bg-input;
+  border: 1px solid rgba(99, 102, 241, 0.3);
+  color: $text-primary;
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-family: 'Outfit', sans-serif;
+  font-size: 1.4rem;
+  font-weight: 700;
+
+  &:focus {
+    outline: none;
+    border-color: $accent-indigo;
+    box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.1);
+  }
+}
+
+.edit-title-input {
+  flex: 1;
+  margin-right: 8px;
 }
 
 .right-pane {
-  width: 480px;
-  min-width: 400px;
   height: 100%;
+  min-width: 320px;
   background: $bg-panel;
   backdrop-filter: $blur-glass;
   border-left: 1px solid $border-subtle;
   display: flex;
   flex-direction: column;
   box-shadow: -10px 0 30px rgba(0, 0, 0, 0.4);
-  transition: $transition-smooth;
+  transition: box-shadow 0.3s ease;
   position: relative;
   z-index: 10;
+  overflow: hidden;
 
-  &.expanded {
-    width: 50%;
+  &.empty-state {
+    border-left: none;
+    box-shadow: none;
   }
 }
 
@@ -1081,6 +1357,77 @@ h1, h2, h3, h4, .font-heading {
   // Detail panel header text overrides
   h2, h3 { color: #1e293b; }
   p { color: #475569; }
+
+  // Resize handle
+  .resize-handle .resize-handle-grip {
+    background: rgba(0, 0, 0, 0.15);
+  }
+  .resize-handle:hover .resize-handle-grip,
+  .resize-handle:active .resize-handle-grip {
+    background: #6366f1;
+  }
+
+  // Graph toolbar
+  .graph-toolbar .graph-toolbar-btn {
+    background: rgba(255, 255, 255, 0.85);
+    border-color: rgba(0, 0, 0, 0.1);
+    color: #475569;
+    &:hover {
+      background: rgba(99, 102, 241, 0.08);
+      border-color: rgba(99, 102, 241, 0.3);
+      color: #4338ca;
+    }
+  }
+
+  // Graph mini forms
+  .graph-mini-form {
+    background: rgba(255, 255, 255, 0.95);
+    border-color: rgba(99, 102, 241, 0.2);
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.12);
+    .graph-mini-form-header { color: #4338ca; }
+    form input, form select {
+      background: #f8f9fc;
+      border-color: rgba(0, 0, 0, 0.1);
+      color: #1e293b;
+    }
+    .graph-mini-form-submit {
+      background: rgba(99, 102, 241, 0.08);
+      border-color: rgba(99, 102, 241, 0.3);
+      color: #4338ca;
+      &:hover { background: #6366f1; color: #fff; }
+    }
+  }
+
+  // Context menu
+  .graph-context-menu {
+    background: rgba(255, 255, 255, 0.95);
+    border-color: rgba(244, 63, 94, 0.2);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+    button {
+      color: #e11d48;
+      &:hover { background: rgba(244, 63, 94, 0.08); }
+    }
+  }
+
+  // Edit buttons & inputs
+  .edit-action-btn {
+    background: rgba(0, 0, 0, 0.02);
+    border-color: rgba(0, 0, 0, 0.1);
+    color: #64748b;
+    &:hover { background: rgba(99, 102, 241, 0.06); color: #4338ca; }
+    &.save { border-color: rgba(16, 185, 129, 0.2); color: #059669; }
+    &.cancel { border-color: rgba(244, 63, 94, 0.2); color: #e11d48; }
+  }
+
+  .edit-textarea, .edit-inline-input {
+    background: #f8f9fc;
+    border-color: rgba(99, 102, 241, 0.2);
+    color: #1e293b;
+    &:focus {
+      border-color: #6366f1;
+      box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.06);
+    }
+  }
 }
 
 // Adjust app container for footer
