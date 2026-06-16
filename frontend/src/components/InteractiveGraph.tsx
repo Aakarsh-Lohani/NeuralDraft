@@ -1,9 +1,8 @@
 "use client";
 
-import React, { useEffect, useState, useMemo } from "react";
+import React, { useEffect, useState, useMemo, useCallback, useRef } from "react";
 import {
   ReactFlow,
-  MiniMap,
   Controls,
   Background,
   useNodesState,
@@ -13,6 +12,7 @@ import {
   Position,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
+import { Plus, Trash2, X } from "lucide-react";
 
 // Custom Pattern Node Component
 const CustomPatternNode = ({ data }: any) => {
@@ -73,13 +73,45 @@ interface InteractiveGraphProps {
     edges: GraphEdgeData[];
   };
   onSelectProblem: (id: string) => void;
+  onAddProblem?: (title: string, type: string) => void;
+  onAddPattern?: (id: string, name: string, description: string, type: string) => void;
+  onDeleteNode?: (id: string, nodeType: "problem" | "pattern") => void;
+  onAddEdge?: (sourceId: string, targetId: string, type: string) => void;
+  onDeleteEdge?: (edgeId: string) => void;
 }
 
-export default function InteractiveGraph({ graphData, onSelectProblem }: InteractiveGraphProps) {
+// Context menu state type
+interface ContextMenuState {
+  visible: boolean;
+  x: number;
+  y: number;
+  type: "node" | "edge" | null;
+  targetId: string;
+  targetNodeType?: "problem" | "pattern";
+}
+
+export default function InteractiveGraph({ 
+  graphData, onSelectProblem, onAddProblem, onAddPattern, 
+  onDeleteNode, onAddEdge, onDeleteEdge 
+}: InteractiveGraphProps) {
   const [nodes, setNodes, onNodesChange] = useNodesState<any>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<any>([]);
+  
+  // Toolbar & forms
+  const [showAddProblemForm, setShowAddProblemForm] = useState(false);
+  const [showAddPatternForm, setShowAddPatternForm] = useState(false);
+  const [newProblemTitle, setNewProblemTitle] = useState("");
+  const [newProblemType, setNewProblemType] = useState("dsa");
+  const [newPatternName, setNewPatternName] = useState("");
+  const [newPatternDesc, setNewPatternDesc] = useState("");
+  const [newPatternType, setNewPatternType] = useState("dsa");
+  
+  // Context menu
+  const [contextMenu, setContextMenu] = useState<ContextMenuState>({
+    visible: false, x: 0, y: 0, type: null, targetId: ""
+  });
 
-  // Register our custom custom nodes
+  // Register our custom nodes
   const nodeTypes = useMemo(
     () => ({
       pattern: CustomPatternNode,
@@ -209,15 +241,82 @@ export default function InteractiveGraph({ graphData, onSelectProblem }: Interac
     setEdges(layoutEdges);
   }, [graphData, setNodes, setEdges]);
 
-  // Handle single node click inside mapping graph
+  // Handle single node click inside mapping graph — both problem AND pattern
   const onNodeClick = (_: any, node: any) => {
     if (node.type === "problem") {
       onSelectProblem(node.id);
     }
+    // Pattern nodes could also trigger selection in the future
+  };
+
+  // Right-click context menu for nodes
+  const onNodeContextMenu = useCallback(
+    (event: React.MouseEvent, node: any) => {
+      event.preventDefault();
+      setContextMenu({
+        visible: true,
+        x: event.clientX,
+        y: event.clientY,
+        type: "node",
+        targetId: node.id,
+        targetNodeType: node.type as "problem" | "pattern",
+      });
+    },
+    []
+  );
+
+  // Right-click context menu for edges
+  const onEdgeContextMenu = useCallback(
+    (event: React.MouseEvent, edge: any) => {
+      event.preventDefault();
+      setContextMenu({
+        visible: true,
+        x: event.clientX,
+        y: event.clientY,
+        type: "edge",
+        targetId: edge.id,
+      });
+    },
+    []
+  );
+
+  // Close context menu on click anywhere
+  const onPaneClick = useCallback(() => {
+    setContextMenu((prev) => ({ ...prev, visible: false }));
+  }, []);
+
+  // Handle context menu delete
+  const handleContextDelete = () => {
+    if (contextMenu.type === "node" && onDeleteNode && contextMenu.targetNodeType) {
+      onDeleteNode(contextMenu.targetId, contextMenu.targetNodeType);
+    } else if (contextMenu.type === "edge" && onDeleteEdge) {
+      onDeleteEdge(contextMenu.targetId);
+    }
+    setContextMenu((prev) => ({ ...prev, visible: false }));
+  };
+
+  // Add problem handler
+  const handleAddProblem = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newProblemTitle.trim() || !onAddProblem) return;
+    onAddProblem(newProblemTitle.trim(), newProblemType);
+    setNewProblemTitle("");
+    setShowAddProblemForm(false);
+  };
+
+  // Add pattern handler
+  const handleAddPattern = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newPatternName.trim() || !onAddPattern) return;
+    const id = newPatternName.trim().toLowerCase().replace(/\s+/g, "-").replace(/[^a-z0-9-]/g, "");
+    onAddPattern(id, newPatternName.trim(), newPatternDesc, newPatternType);
+    setNewPatternName("");
+    setNewPatternDesc("");
+    setShowAddPatternForm(false);
   };
 
   return (
-    <div style={{ width: "100%", height: "100%", background: "#06050e" }}>
+    <div style={{ width: "100%", height: "100%", background: "#06050e", position: "relative" }}>
       <ReactFlow
         nodes={nodes}
         edges={edges}
@@ -225,6 +324,9 @@ export default function InteractiveGraph({ graphData, onSelectProblem }: Interac
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
         onNodeClick={onNodeClick}
+        onNodeContextMenu={onNodeContextMenu}
+        onEdgeContextMenu={onEdgeContextMenu}
+        onPaneClick={onPaneClick}
         fitView
         fitViewOptions={{ padding: 0.2 }}
         minZoom={0.2}
@@ -233,6 +335,93 @@ export default function InteractiveGraph({ graphData, onSelectProblem }: Interac
         <Controls showInteractive={false} style={{ background: "rgba(13, 11, 26, 0.8)", border: "1px solid rgba(255,255,255,0.08)", borderRadius: "8px", fill: "#f8fafc" }} />
         <Background color="#1e1b4b" gap={24} size={1} />
       </ReactFlow>
+
+      {/* Floating Toolbar */}
+      <div className="graph-toolbar">
+        <button
+          className="graph-toolbar-btn"
+          title="Add Problem"
+          onClick={() => { setShowAddProblemForm(!showAddProblemForm); setShowAddPatternForm(false); }}
+        >
+          <Plus size={13} />
+          <span>Problem</span>
+        </button>
+        <button
+          className="graph-toolbar-btn"
+          title="Add Pattern"
+          onClick={() => { setShowAddPatternForm(!showAddPatternForm); setShowAddProblemForm(false); }}
+        >
+          <Plus size={13} />
+          <span>Pattern</span>
+        </button>
+      </div>
+
+      {/* Add Problem Mini Form */}
+      {showAddProblemForm && (
+        <div className="graph-mini-form">
+          <div className="graph-mini-form-header">
+            <span>Add Problem Node</span>
+            <button onClick={() => setShowAddProblemForm(false)}><X size={12} /></button>
+          </div>
+          <form onSubmit={handleAddProblem}>
+            <input
+              type="text"
+              placeholder="Problem title..."
+              value={newProblemTitle}
+              onChange={(e) => setNewProblemTitle(e.target.value)}
+              autoFocus
+            />
+            <select value={newProblemType} onChange={(e) => setNewProblemType(e.target.value)}>
+              <option value="dsa">DSA</option>
+              <option value="system_design">System Design</option>
+            </select>
+            <button type="submit" className="graph-mini-form-submit">Add & Solve</button>
+          </form>
+        </div>
+      )}
+
+      {/* Add Pattern Mini Form */}
+      {showAddPatternForm && (
+        <div className="graph-mini-form">
+          <div className="graph-mini-form-header">
+            <span>Add Pattern Node</span>
+            <button onClick={() => setShowAddPatternForm(false)}><X size={12} /></button>
+          </div>
+          <form onSubmit={handleAddPattern}>
+            <input
+              type="text"
+              placeholder="Pattern name..."
+              value={newPatternName}
+              onChange={(e) => setNewPatternName(e.target.value)}
+              autoFocus
+            />
+            <input
+              type="text"
+              placeholder="Description (optional)..."
+              value={newPatternDesc}
+              onChange={(e) => setNewPatternDesc(e.target.value)}
+            />
+            <select value={newPatternType} onChange={(e) => setNewPatternType(e.target.value)}>
+              <option value="dsa">DSA</option>
+              <option value="system_design">System Design</option>
+            </select>
+            <button type="submit" className="graph-mini-form-submit">Add Pattern</button>
+          </form>
+        </div>
+      )}
+
+      {/* Context Menu */}
+      {contextMenu.visible && (
+        <div
+          className="graph-context-menu"
+          style={{ top: contextMenu.y, left: contextMenu.x }}
+        >
+          <button onClick={handleContextDelete}>
+            <Trash2 size={12} />
+            <span>Delete {contextMenu.type === "node" ? (contextMenu.targetNodeType === "pattern" ? "Pattern" : "Problem") : "Connection"}</span>
+          </button>
+        </div>
+      )}
     </div>
   );
 }

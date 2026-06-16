@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo } from "react";
+import React, { useMemo, useRef, useCallback } from "react";
 import dynamic from "next/dynamic";
 
 // Excalidraw v0.18+ requires explicit CSS import
@@ -18,9 +18,12 @@ const Excalidraw = dynamic(
 interface ExcalidrawEmbedProps {
   elementsJson: string; // stringified JSON array of elements from backend
   theme?: "dark" | "light";
+  onSave?: (elementsJson: string) => void; // auto-save callback
 }
 
-export default function ExcalidrawEmbed({ elementsJson, theme = "dark" }: ExcalidrawEmbedProps) {
+export default function ExcalidrawEmbed({ elementsJson, theme = "dark", onSave }: ExcalidrawEmbedProps) {
+  const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   // useMemo ensures elements are parsed BEFORE the first render,
   // so Excalidraw's initialData receives the correct elements immediately on mount.
   // (useEffect runs AFTER render, which caused Excalidraw to initialize with [] )
@@ -48,6 +51,21 @@ export default function ExcalidrawEmbed({ elementsJson, theme = "dark" }: Excali
     }
   }, [elementsJson, theme]);
 
+  // Debounced auto-save: fires 1.5s after the last canvas change
+  const handleChange = useCallback(
+    (elements: readonly any[]) => {
+      if (!onSave) return;
+      if (debounceTimer.current) clearTimeout(debounceTimer.current);
+      debounceTimer.current = setTimeout(() => {
+        // Only save non-deleted elements
+        const liveElements = elements.filter((el) => !el.isDeleted);
+        const serialized = JSON.stringify(liveElements);
+        onSave(serialized);
+      }, 1500);
+    },
+    [onSave]
+  );
+
   return (
     <div className="glass-card" style={{ width: "100%", height: "420px", overflow: "hidden", position: "relative" }}>
       <Excalidraw
@@ -59,6 +77,7 @@ export default function ExcalidrawEmbed({ elementsJson, theme = "dark" }: Excali
             gridSize: 20,
           },
         }}
+        onChange={handleChange}
         UIOptions={{
           canvasActions: {
             changeViewBackgroundColor: false,
