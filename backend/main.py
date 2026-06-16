@@ -10,14 +10,16 @@ from backend.database.repository import get_repository, BaseRepository
 from backend.models import Problem, Pattern, Connection
 from backend.schemas import (
     GraphData, GraphNode, GraphEdge, SolveRequest, 
-    ProblemDetail, VisitRequest, ChatRequest
+    ProblemDetail, VisitRequest, ChatRequest,
+    ProblemUpdateRequest, CreatePatternRequest, CreateConnectionRequest,
+    PatternBase, ConnectionBase
 )
 from backend.agent import GeminiAgent
 
 # Initialize DB tables
 Base.metadata.create_all(bind=engine)
 
-app = FastAPI(title="NexusFlow API", version="1.0.0")
+app = FastAPI(title="NeuralDraft API", version="1.1.0")
 
 # CORS middleware for Next.js frontend calls
 app.add_middleware(
@@ -290,6 +292,84 @@ def chat_with_agent(req: ChatRequest, repo: BaseRepository = Depends(get_repo)):
         history=req.history
     )
     return {"response": response_text}
+
+@app.put("/api/problems/{problem_id}", response_model=ProblemDetail)
+def update_problem(
+    problem_id: str,
+    req: ProblemUpdateRequest,
+    repo: BaseRepository = Depends(get_repo)
+):
+    """
+    Partially update a problem's editable fields (title, description, solution, mermaid, excalidraw).
+    """
+    updates = req.model_dump(exclude_none=True)
+    if not updates:
+        raise HTTPException(status_code=400, detail="No fields to update")
+    updated = repo.update_problem(problem_id, updates)
+    if not updated:
+        raise HTTPException(status_code=404, detail="Problem not found")
+    return updated
+
+@app.post("/api/patterns", response_model=PatternBase)
+def create_pattern(
+    req: CreatePatternRequest,
+    repo: BaseRepository = Depends(get_repo)
+):
+    """
+    Create a new pattern node directly on the knowledge graph.
+    """
+    pattern = repo.create_pattern({
+        "id": req.id,
+        "name": req.name,
+        "description": req.description or "",
+        "type": req.type
+    })
+    return pattern
+
+@app.delete("/api/problems/{problem_id}")
+def delete_problem(problem_id: str, repo: BaseRepository = Depends(get_repo)):
+    """
+    Delete a problem and cascade-remove all its connections and pattern associations.
+    """
+    success = repo.delete_problem(problem_id)
+    if not success:
+        raise HTTPException(status_code=404, detail="Problem not found")
+    return {"success": True}
+
+@app.delete("/api/patterns/{pattern_id}")
+def delete_pattern(pattern_id: str, repo: BaseRepository = Depends(get_repo)):
+    """
+    Delete a pattern and cascade-remove all its connections and problem associations.
+    """
+    success = repo.delete_pattern(pattern_id)
+    if not success:
+        raise HTTPException(status_code=404, detail="Pattern not found")
+    return {"success": True}
+
+@app.post("/api/connections", response_model=ConnectionBase)
+def create_connection(
+    req: CreateConnectionRequest,
+    repo: BaseRepository = Depends(get_repo)
+):
+    """
+    Create a new edge (connection) between any two nodes on the graph.
+    """
+    conn = repo.create_connection(
+        source_id=req.source_id,
+        target_id=req.target_id,
+        connection_type=req.type
+    )
+    return conn
+
+@app.delete("/api/connections/{connection_id}")
+def delete_connection(connection_id: int, repo: BaseRepository = Depends(get_repo)):
+    """
+    Delete a specific edge/connection from the knowledge graph.
+    """
+    success = repo.delete_connection(connection_id)
+    if not success:
+        raise HTTPException(status_code=404, detail="Connection not found")
+    return {"success": True}
 
 
 if __name__ == "__main__":
